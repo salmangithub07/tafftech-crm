@@ -86,7 +86,7 @@ export function RecordPaymentDialog({
   React.useEffect(() => {
     if (open) {
       setLoadingAccounts(true);
-      fetch("/api/ledger-accounts")
+      fetch("/api/ledger-accounts?mode=dropdown&types=cash,bank")
         .then((r) => r.json())
         .then((data) => {
           if (Array.isArray(data)) {

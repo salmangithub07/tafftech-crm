@@ -183,8 +183,8 @@ export function QuotationDialog({
     if (open) {
       setLoadingOptions(true);
       Promise.all([
-        fetch("/api/customers?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
-        fetch("/api/products?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
       ])
         .then(([custRes, prodRes]) => {
           const custData: Customer[] = custRes.data || [];

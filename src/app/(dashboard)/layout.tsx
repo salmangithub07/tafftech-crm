@@ -72,7 +72,11 @@ export default async function DashboardLayout({
           superAdminName={session.original_super_admin_name}
         />
       )}
-      <DashboardShell session={session} siteName={settings.site_name}>
+      <DashboardShell
+        session={session}
+        siteName={settings.site_name}
+        notificationsEnabled={settings.notifications_enabled !== "0"}
+      >
         <BroadcastAnnouncementBanner
           enabled={superAdminSettings.broadcast_announcement_enabled}
           message={superAdminSettings.broadcast_announcement_message}

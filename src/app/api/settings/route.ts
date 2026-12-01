@@ -54,6 +54,7 @@ const settingsSchema = z.object({
   business_address: z.string().optional(),
   bank_branch: z.string().optional(),
   dispute_note: z.string().optional(),
+  notifications_enabled: z.enum(["0", "1"]).optional(),
 });
 
 export async function GET() {

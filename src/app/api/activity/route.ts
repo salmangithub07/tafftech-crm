@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { getSession, tenantOf } from "@/lib/auth";
 import { ensureActivityTables } from "@/lib/activity";
+import { getSettings } from "@/lib/settings";
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
@@ -10,10 +11,16 @@ export async function GET(req: NextRequest) {
   const tenantId = tenantOf(session);
   if (!tenantId) return NextResponse.json({ error: "No tenant scope" }, { status: 400 });
 
+  const settings = await getSettings(tenantId);
+  if (settings.notifications_enabled === "0") {
+    return NextResponse.json({ activities: [], unreadCount: 0, disabled: true });
+  }
+
   await ensureActivityTables();
 
   const userId = session.id;
   const isExecutive = session.role === "executive";
+  const mode = req.nextUrl.searchParams.get("mode");
 
   // Get user's last read timestamp
   const readRecord = await queryOne<{ last_read_at: string }>(
@@ -33,22 +40,30 @@ export async function GET(req: NextRequest) {
     params.push(userId);
   }
 
-  // Fetch recent 40 activities
-  const activities = await query<any>(
-    `SELECT * FROM activity_log ${whereSql} ORDER BY created_at DESC LIMIT 40`,
-    params
-  );
-
   // Calculate unread count
-  let unreadParams = [...params];
-  let unreadWhere = whereSql + ` AND created_at > ?`;
-  unreadParams.push(lastReadAt.toISOString());
+  const unreadParams = [...params, lastReadAt.toISOString()];
+  const unreadWhere = whereSql + ` AND created_at > ?`;
 
   const unreadRes = await queryOne<{ count: string }>(
     `SELECT COUNT(*) as count FROM activity_log ${unreadWhere}`,
     unreadParams
   );
   const unreadCount = parseInt(unreadRes?.count || "0", 10);
+
+  // Lightweight polling mode: return only unreadCount without transferring 40 rows
+  if (mode === "count") {
+    return NextResponse.json({
+      unreadCount,
+      lastReadAt: lastReadAt.toISOString(),
+    });
+  }
+
+  // Fetch recent 40 activities only when popover is opened
+  const activities = await query<any>(
+    `SELECT id, tenant_id, actor_id, actor_name, action, entity_type, entity_id, entity_label, created_at
+     FROM activity_log ${whereSql} ORDER BY created_at DESC LIMIT 40`,
+    params
+  );
 
   // Add is_unread flag to items
   const formattedActivities = activities.map((act) => ({

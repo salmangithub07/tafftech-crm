@@ -16,10 +16,12 @@ const SIDEBAR_COLLAPSED_KEY = "nova-crm:sidebarCollapsed";
 export function DashboardShell({
   session,
   siteName,
+  notificationsEnabled = true,
   children,
 }: {
   session: SessionPayload;
   siteName: string;
+  notificationsEnabled?: boolean;
   children: React.ReactNode;
 }) {
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
@@ -92,7 +94,7 @@ export function DashboardShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <NotificationBell />
+            {notificationsEnabled && <NotificationBell />}
             <ThemeToggle />
             <UserNav name={session.name} email={session.email} role={session.role} />
           </div>

@@ -101,7 +101,7 @@ export function CustomerFormDialog({
 
       // Fetch products and team members concurrently
       Promise.all([
-        fetch("/api/products?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch("/api/products?mode=dropdown&include_stock=1").then((r) => (r.ok ? r.json() : { data: [] })),
         fetch("/api/team/members").then((r) => (r.ok ? r.json() : { data: [], current_user_id: null })),
       ])
         .then(([prodRes, teamRes]) => {

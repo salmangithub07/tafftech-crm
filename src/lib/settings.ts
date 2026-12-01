@@ -52,6 +52,7 @@ export type AppSettings = {
   business_address: string;
   bank_branch: string;
   dispute_note: string;
+  notifications_enabled: string;
 };
 
 const DEFAULTS: AppSettings = {
@@ -243,6 +244,7 @@ const DEFAULTS: AppSettings = {
   business_address: "",
   bank_branch: "",
   dispute_note: "",
+  notifications_enabled: "1",
 };
 
 /**
@@ -306,6 +308,7 @@ export async function getSettings(tenantId = 0): Promise<AppSettings> {
       radius: tenantMap.radius ?? globalMap.radius ?? DEFAULTS.radius,
       invoice_template,
       invoice_terms: tenantMap.invoice_terms ?? globalMap.invoice_terms ?? DEFAULTS.invoice_terms,
+      notifications_enabled: tenantMap.notifications_enabled ?? globalMap.notifications_enabled ?? DEFAULTS.notifications_enabled,
 
       // Banking & Financials (Strictly isolated for business tenants)
       bank_name: bName,

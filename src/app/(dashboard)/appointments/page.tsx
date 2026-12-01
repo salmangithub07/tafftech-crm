@@ -8,9 +8,9 @@ export default async function AppointmentsPage() {
   const tenantId = tenantOf(session!);
 
   // Appointments themselves are fetched client-side (paginated, filterable).
-  // The customer list is small enough to preload for the "pick a customer" dropdown.
+  // Load only the minimal columns needed for the "pick a customer" dropdown.
   const customers = await query<Customer>(
-    "SELECT * FROM customers WHERE tenant_id = ? ORDER BY name ASC",
+    "SELECT id, name, phone, product FROM customers WHERE tenant_id = ? AND COALESCE(is_trashed, 0) = 0 ORDER BY name ASC",
     [tenantId]
   );
 
