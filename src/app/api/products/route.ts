@@ -25,6 +25,35 @@ export async function GET(req: NextRequest) {
 
   await ensureActivityTables();
 
+  const mode = req.nextUrl.searchParams.get("mode");
+  if (mode === "dropdown") {
+    const includeStock = req.nextUrl.searchParams.get("include_stock") === "1";
+    const dropdownLimit = Math.max(1, Math.min(1000, Number(req.nextUrl.searchParams.get("limit")) || 500));
+    if (includeStock) {
+      const products = await query(
+        `SELECT p.id, p.name,
+           COALESCE(SUM(CASE WHEN s.type='in' THEN s.quantity WHEN s.type='out' THEN -s.quantity ELSE 0 END), 0)::int AS stock
+         FROM products p
+         LEFT JOIN stock_transactions s ON s.product_id = p.id
+         WHERE p.tenant_id = ?
+         GROUP BY p.id
+         ORDER BY p.name ASC
+         LIMIT ?`,
+        [tenantId, dropdownLimit]
+      );
+      return NextResponse.json({ data: products });
+    }
+    const products = await query(
+      `SELECT id, name, price, sku, hsn_code
+       FROM products
+       WHERE tenant_id = ?
+       ORDER BY name ASC
+       LIMIT ?`,
+      [tenantId, dropdownLimit]
+    );
+    return NextResponse.json({ data: products });
+  }
+
   const stockFilter = req.nextUrl.searchParams.get("stock"); // all | in | low | out
   const categoryId = req.nextUrl.searchParams.get("category_id") || req.nextUrl.searchParams.get("category");
   const period = req.nextUrl.searchParams.get("period");

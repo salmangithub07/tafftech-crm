@@ -93,7 +93,7 @@ export function AppointmentFormDialog({
   React.useEffect(() => {
     if (open) {
       setLoadingProducts(true);
-      fetch("/api/products?limit=500")
+      fetch("/api/products?mode=dropdown&include_stock=1")
         .then((r) => (r.ok ? r.json() : { data: [] }))
         .then((res) => {
           setProducts(res.data || []);

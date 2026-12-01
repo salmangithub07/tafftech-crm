@@ -16,7 +16,29 @@ export async function GET(req: NextRequest) {
   if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const tenantId = tenantOf(session)!;
 
+  const mode = req.nextUrl.searchParams.get("mode");
   const type = req.nextUrl.searchParams.get("type");
+  const typesParam = req.nextUrl.searchParams.get("types");
+
+  if (mode === "dropdown") {
+    const allowedTypes = ["cash", "bank", "creditor", "debtor"];
+    const requestedTypes = typesParam
+      ? typesParam.split(",").map((t) => t.trim()).filter((t) => allowedTypes.includes(t))
+      : type && allowedTypes.includes(type)
+        ? [type]
+        : [];
+
+    let sql = `SELECT id, name, type FROM ledger_accounts WHERE tenant_id = ?`;
+    const params: unknown[] = [tenantId];
+    if (requestedTypes.length > 0) {
+      sql += ` AND type IN (${requestedTypes.map(() => "?").join(",")})`;
+      params.push(...requestedTypes);
+    }
+    sql += " ORDER BY created_at ASC";
+    const accounts = await query(sql, params);
+    return NextResponse.json(accounts);
+  }
+
   let sql = `
     SELECT a.*,
       a.opening_balance

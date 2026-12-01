@@ -210,9 +210,9 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
   React.useEffect(() => {
     setLoadingOptions(true);
     const promises: Promise<any>[] = [
-      fetch("/api/customers?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/products?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/balance-sheet/summary").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/ledger-accounts?mode=dropdown&types=cash,bank,debtor").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/settings").then((r) => (r.ok ? r.json() : null)),
     ];
 
@@ -223,15 +223,14 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
     }
 
     Promise.all(promises)
-      .then(([cRes, pRes, bsRes, sRes, extraData]) => {
+      .then(([cRes, pRes, laRes, sRes, extraData]) => {
         const custData: Customer[] = cRes.data || [];
         const prodData: Product[] = pRes.data || [];
         setCustomers(custData);
         setProducts(prodData);
 
-        if (bsRes) {
-          const accounts = [...(bsRes.cash || []), ...(bsRes.bank || []), ...(bsRes.debtors || [])];
-          setLedgerAccounts(accounts);
+        if (Array.isArray(laRes)) {
+          setLedgerAccounts(laRes);
         }
 
         if (billId && extraData) {

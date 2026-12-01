@@ -11,7 +11,7 @@ import {
   Users,
   CheckCheck,
   Activity,
-  ArrowRightLeft,
+  Loader2,
 } from "lucide-react";
 import {
   Popover,
@@ -74,31 +74,86 @@ function getEntityIcon(type: ActivityEntityType) {
   }
 }
 
+const POLL_INTERVAL_MS = 120_000; // 2 minutes (only when tab is visible)
+const MIN_VISIBILITY_REFETCH_MS = 60_000; // Avoid burst requests on rapid tab switches
+
 export function NotificationBell() {
   const [open, setOpen] = React.useState(false);
   const [activities, setActivities] = React.useState<ActivityLogItem[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
+  const [loadingList, setLoadingList] = React.useState(false);
+  const [disabledBySetting, setDisabledBySetting] = React.useState(false);
+  const lastFetchRef = React.useRef<number>(0);
 
-  const fetchNotifications = React.useCallback(async () => {
+  const fetchUnreadCount = React.useCallback(async () => {
+    if (disabledBySetting) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     try {
-      const res = await fetch("/api/activity");
+      lastFetchRef.current = Date.now();
+      const res = await fetch("/api/activity?mode=count");
       if (res.ok) {
         const json = await res.json();
-        setActivities(json.activities || []);
+        if (json.disabled) {
+          setDisabledBySetting(true);
+          return;
+        }
         setUnreadCount(json.unreadCount || 0);
       }
     } catch {
       // silent catch for poll
     }
+  }, [disabledBySetting]);
+
+  const fetchFullActivities = React.useCallback(async () => {
+    setLoadingList(true);
+    try {
+      lastFetchRef.current = Date.now();
+      const res = await fetch("/api/activity");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.disabled) {
+          setDisabledBySetting(true);
+          return null;
+        }
+        setActivities(json.activities || []);
+        setUnreadCount(json.unreadCount || 0);
+        return json;
+      }
+    } catch {
+      // silent catch
+    } finally {
+      setLoadingList(false);
+    }
+    return null;
   }, []);
 
-  // Poll notifications every 20 seconds
+  // Poll lightweight unread count every 2 minutes, paused when tab is hidden
   React.useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 20_000);
-    return () => clearInterval(interval);
-  }, [fetchNotifications]);
+    if (disabledBySetting) return;
+
+    fetchUnreadCount();
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchUnreadCount();
+      }
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastFetchRef.current >= MIN_VISIBILITY_REFETCH_MS
+      ) {
+        fetchUnreadCount();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [fetchUnreadCount, disabledBySetting]);
 
   async function handleMarkAllAsRead() {
     setLoading(true);
@@ -115,13 +170,20 @@ export function NotificationBell() {
     }
   }
 
-  function handleOpenChange(isOpen: boolean) {
+  async function handleOpenChange(isOpen: boolean) {
     setOpen(isOpen);
-    if (isOpen && unreadCount > 0) {
-      // Mark as read when opened
-      handleMarkAllAsRead();
+    if (isOpen) {
+      const hadUnread = unreadCount > 0;
+      const json = await fetchFullActivities();
+      if (hadUnread || (json && (json.unreadCount || 0) > 0)) {
+        // Mark as read on server & clear badge after loading the list
+        await fetch("/api/activity/read", { method: "POST" }).catch(() => {});
+        setUnreadCount(0);
+      }
     }
   }
+
+  if (disabledBySetting) return null;
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -168,7 +230,12 @@ export function NotificationBell() {
 
         {/* Notifications List */}
         <div className="max-h-[380px] overflow-y-auto divide-y divide-border/50">
-          {activities.length === 0 ? (
+          {loadingList && activities.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+              <Loader2 className="size-6 animate-spin text-muted-foreground mb-2" />
+              <p className="text-xs text-muted-foreground">Loading recent activity...</p>
+            </div>
+          ) : activities.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
               <Bell className="size-8 text-muted-foreground/40 mb-2 stroke-[1.5]" />
               <p className="text-sm font-medium text-foreground">No activity recorded yet</p>

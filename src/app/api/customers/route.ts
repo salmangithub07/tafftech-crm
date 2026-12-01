@@ -27,6 +27,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const tenantId = tenantOf(session)!;
 
+  const mode = req.nextUrl.searchParams.get("mode");
+  if (mode === "dropdown") {
+    const dropdownLimit = Math.max(1, Math.min(1000, Number(req.nextUrl.searchParams.get("limit")) || 500));
+    const customers = await query(
+      `SELECT id, name, phone, address
+       FROM customers
+       WHERE tenant_id = ? AND COALESCE(is_trashed, 0) = 0
+       ORDER BY name ASC
+       LIMIT ?`,
+      [tenantId, dropdownLimit]
+    );
+    return NextResponse.json({ data: customers });
+  }
+
   const filter = req.nextUrl.searchParams.get("filter") || req.nextUrl.searchParams.get("status") || "all";
   const search = req.nextUrl.searchParams.get("search")?.trim();
   const period = req.nextUrl.searchParams.get("period");

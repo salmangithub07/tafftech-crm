@@ -189,8 +189,8 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
   React.useEffect(() => {
     setLoadingOptions(true);
     const promises: Promise<any>[] = [
-      fetch("/api/customers?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/products?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
     ];
 
     if (quotationId) {

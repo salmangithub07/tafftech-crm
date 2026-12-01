@@ -34,6 +34,7 @@ import {
   AlertCircle,
   AlertTriangle,
   RefreshCw,
+  Bell,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
@@ -46,6 +47,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -210,7 +212,10 @@ export function SettingsClient({
       </TabsContent>
       {canEditAppearance && (
         <TabsContent value="appearance" className="mt-6">
-          <AppearanceTab initialSiteName={initialSettings.site_name} />
+          <AppearanceTab
+            initialSiteName={initialSettings.site_name}
+            initialNotificationsEnabled={initialSettings.notifications_enabled !== "0"}
+          />
         </TabsContent>
       )}
       {canEditInvoice && (
@@ -528,7 +533,13 @@ function ProfileTab({
 
 /* ---------------------------- Appearance tab ---------------------------- */
 
-function AppearanceTab({ initialSiteName }: { initialSiteName: string }) {
+function AppearanceTab({
+  initialSiteName,
+  initialNotificationsEnabled,
+}: {
+  initialSiteName: string;
+  initialNotificationsEnabled: boolean;
+}) {
   const router = useRouter();
   const { setTheme, theme } = useTheme();
   const { accentColor, setAccentColor, persistAccentColor } = useAccentColor();
@@ -536,6 +547,32 @@ function AppearanceTab({ initialSiteName }: { initialSiteName: string }) {
   const [customHex, setCustomHex] = React.useState(accentColor);
   const [savingSite, setSavingSite] = React.useState(false);
   const [savingColor, setSavingColor] = React.useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = React.useState(initialNotificationsEnabled);
+  const [savingNotifications, setSavingNotifications] = React.useState(false);
+
+  async function handleNotificationsToggle(enabled: boolean) {
+    setNotificationsEnabled(enabled);
+    setSavingNotifications(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifications_enabled: enabled ? "1" : "0" }),
+      });
+      if (!res.ok) throw new Error();
+      toast.success(
+        enabled
+          ? "Activity notification bell enabled."
+          : "Activity notification bell disabled."
+      );
+      router.refresh();
+    } catch {
+      setNotificationsEnabled(!enabled);
+      toast.error("Could not update notification setting.");
+    } finally {
+      setSavingNotifications(false);
+    }
+  }
 
   React.useEffect(() => {
     setCustomHex(accentColor);
@@ -683,6 +720,37 @@ function AppearanceTab({ initialSiteName }: { initialSiteName: string }) {
             </Button>
           </CardFooter>
         </form>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="size-4" /> Activity Notification Bell
+          </CardTitle>
+          <CardDescription>
+            Show or hide the top-bar activity notification bell for your workspace. Disabling it stops background polling and saves database usage.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-3.5">
+            <div className="space-y-0.5">
+              <Label htmlFor="notifications-toggle" className="text-sm font-medium cursor-pointer">
+                Enable Notification Bell
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {notificationsEnabled
+                  ? "Bell icon is visible in the top header and checks for updates every 2 minutes while active."
+                  : "Notification bell is turned off for your workspace (zero background requests)."}
+              </p>
+            </div>
+            <Switch
+              id="notifications-toggle"
+              checked={notificationsEnabled}
+              onCheckedChange={handleNotificationsToggle}
+              disabled={savingNotifications}
+            />
+          </div>
+        </CardContent>
       </Card>
     </div>
   );

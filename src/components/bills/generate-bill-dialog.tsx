@@ -202,18 +202,17 @@ export function GenerateBillDialog({
         : Promise.resolve(null);
 
       Promise.all([
-        fetch("/api/customers?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
-        fetch("/api/products?limit=500").then((r) => (r.ok ? r.json() : { data: [] })),
-        fetch("/api/balance-sheet/summary").then((r) => (r.ok ? r.json() : null)),
+        fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch("/api/ledger-accounts?mode=dropdown&types=cash,bank,debtor").then((r) => (r.ok ? r.json() : [])),
         fetch("/api/settings").then((r) => (r.ok ? r.json() : null)),
         loadQuotation,
       ])
-        .then(([cRes, pRes, bsRes, sRes, qData]) => {
+        .then(([cRes, pRes, laRes, sRes, qData]) => {
           setCustomers(cRes.data || []);
           setProducts(pRes.data || []);
-          if (bsRes) {
-            const accounts = [...(bsRes.cash || []), ...(bsRes.bank || []), ...(bsRes.debtors || [])];
-            setLedgerAccounts(accounts);
+          if (Array.isArray(laRes)) {
+            setLedgerAccounts(laRes);
           }
 
           if (qData) {
