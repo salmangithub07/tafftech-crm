@@ -38,7 +38,24 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [dialogContainer, setDialogContainer] = React.useState<HTMLElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    if (triggerRef.current) {
+      const dialogEl = triggerRef.current.closest('[data-slot="dialog-content"]') as HTMLElement | null;
+      if (dialogEl) setDialogContainer(dialogEl);
+    }
+  }, []);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (nextOpen && triggerRef.current) {
+      const dialogEl = triggerRef.current.closest('[data-slot="dialog-content"]') as HTMLElement | null;
+      setDialogContainer(dialogEl);
+    }
+    setOpen(nextOpen);
+  }
 
   const filtered = query
     ? options.filter(
@@ -78,9 +95,10 @@ export function SearchableSelect({
   }, [open]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild disabled={disabled}>
         <Button
+          ref={triggerRef}
           type="button"
           variant="outline"
           role="combobox"
@@ -124,8 +142,13 @@ export function SearchableSelect({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        container={dialogContainer}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          inputRef.current?.focus();
+        }}
         className={cn(
-          "p-0 w-[var(--radix-popover-trigger-width)] min-w-[240px] bg-popover text-popover-foreground border shadow-xl z-50 rounded-lg overflow-hidden",
+          "p-0 w-[var(--radix-popover-trigger-width)] min-w-[240px] bg-popover text-popover-foreground border shadow-xl z-[60] rounded-lg overflow-hidden",
           className
         )}
         align="start"
