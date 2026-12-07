@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { getSession, tenantOf } from "@/lib/auth";
 import { ensureActivityTables } from "@/lib/activity";
-import { getSettings } from "@/lib/settings";
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
@@ -11,8 +10,13 @@ export async function GET(req: NextRequest) {
   const tenantId = tenantOf(session);
   if (!tenantId) return NextResponse.json({ error: "No tenant scope" }, { status: 400 });
 
-  const settings = await getSettings(tenantId);
-  if (settings.notifications_enabled === "0") {
+  const notifRows = await query<{ tenant_id: number; value: string }>(
+    `SELECT tenant_id, value FROM settings WHERE tenant_id IN (0, ?) AND key = 'notifications_enabled'`,
+    [tenantId]
+  );
+  const tenantNotif = notifRows.find((r) => r.tenant_id === tenantId)?.value;
+  const globalNotif = notifRows.find((r) => r.tenant_id === 0)?.value;
+  if ((tenantNotif ?? globalNotif ?? "1") === "0") {
     return NextResponse.json({ activities: [], unreadCount: 0, disabled: true });
   }
 

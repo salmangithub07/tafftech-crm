@@ -26,7 +26,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
+import { useCustomerDropdown } from "@/hooks/use-customer-dropdown";
 import type { Customer, Product, LedgerAccount, Quotation } from "@/lib/types";
 
 const itemSchema = z.object({
@@ -85,7 +86,13 @@ export function GenerateBillDialog({
   onSaved?: () => void;
   onCloseUnsaved?: () => void;
 }) {
-  const [customers, setCustomers] = React.useState<Customer[]>([]);
+  const {
+    customers,
+    seedCustomers,
+    searching: searchingCustomers,
+    handleSearchChange: handleCustomerSearchChange,
+  } = useCustomerDropdown({ limit: 30 });
+  const [selectedCustomerFallback, setSelectedCustomerFallback] = React.useState<SearchableOption | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [ledgerAccounts, setLedgerAccounts] = React.useState<LedgerAccount[]>([]);
   const [loadingOptions, setLoadingOptions] = React.useState(false);
@@ -201,15 +208,18 @@ export function GenerateBillDialog({
             : fetch(`/api/quotations/${initialQuotation.id}`).then((r) => (r.ok ? r.json() : initialQuotation)))
         : Promise.resolve(null);
 
+      const custParams = new URLSearchParams({ mode: "dropdown", limit: "30" });
+      if (initialQuotation?.customer_id) custParams.set("include_id", String(initialQuotation.customer_id));
+
       Promise.all([
-        fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch(`/api/customers?${custParams.toString()}`).then((r) => (r.ok ? r.json() : { data: [] })),
         fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
         fetch("/api/ledger-accounts?mode=dropdown&types=cash,bank,debtor").then((r) => (r.ok ? r.json() : [])),
         fetch("/api/settings").then((r) => (r.ok ? r.json() : null)),
         loadQuotation,
       ])
         .then(([cRes, pRes, laRes, sRes, qData]) => {
-          setCustomers(cRes.data || []);
+          seedCustomers(cRes.data || []);
           setProducts(pRes.data || []);
           if (Array.isArray(laRes)) {
             setLedgerAccounts(laRes);
@@ -266,7 +276,15 @@ export function GenerateBillDialog({
               record_stock_out: !skipStockDeduction,
             });
             setTaxPresetKey(deriveTaxPresetKey(qData.tax_type, qData.tax_percent));
+            if (qData.customer_id && qData.customer_name) {
+              setSelectedCustomerFallback({
+                value: String(qData.customer_id),
+                label: qData.customer_name,
+                sublabel: qData.customer_phone || undefined,
+              });
+            }
           } else {
+            setSelectedCustomerFallback(null);
             reset({
               customer_id: null,
               customer_name: "",
@@ -306,7 +324,7 @@ export function GenerateBillDialog({
         })
         .finally(() => setLoadingOptions(false));
     }
-  }, [open, reset, initialProduct, initialQuantity, initialQuotation, skipStockDeduction]);
+  }, [open, reset, initialProduct, initialQuantity, initialQuotation, skipStockDeduction, seedCustomers]);
 
   // Keep paid amount synced when grandTotal changes if status is "paid"
   React.useEffect(() => {
@@ -323,6 +341,7 @@ export function GenerateBillDialog({
   function handleSelectCustomer(val: string | null) {
     if (!val) {
       setValue("customer_id", null);
+      setSelectedCustomerFallback(null);
       return;
     }
     const custId = parseInt(val, 10);
@@ -333,6 +352,11 @@ export function GenerateBillDialog({
       setValue("customer_phone", found.phone || "");
       setValue("customer_email", found.email || "");
       setValue("customer_address", found.address || "");
+      setSelectedCustomerFallback({
+        value: String(found.id),
+        label: found.name,
+        sublabel: found.phone || undefined,
+      });
     }
   }
 
@@ -435,6 +459,9 @@ export function GenerateBillDialog({
                 <SearchableSelect
                   options={customerOptions}
                   value={watchedCustomerId ? String(watchedCustomerId) : null}
+                  selectedOptionFallback={selectedCustomerFallback}
+                  loading={searchingCustomers}
+                  onSearchChange={(q) => handleCustomerSearchChange(q, watchedCustomerId)}
                   onValueChange={handleSelectCustomer}
                   placeholder={loadingOptions ? "Loading customers..." : "Search & choose customer..."}
                   searchPlaceholder="Type name or phone..."

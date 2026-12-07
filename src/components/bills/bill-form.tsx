@@ -37,7 +37,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
+import { useCustomerDropdown } from "@/hooks/use-customer-dropdown";
 import type { Customer, Product, LedgerAccount } from "@/lib/types";
 
 const itemSchema = z.object({
@@ -85,7 +86,13 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
   const prefillProductId = searchParams?.get("product_id");
   const prefillQuantity = searchParams?.get("quantity");
 
-  const [customers, setCustomers] = React.useState<Customer[]>([]);
+  const {
+    customers,
+    seedCustomers,
+    searching: searchingCustomers,
+    handleSearchChange: handleCustomerSearchChange,
+  } = useCustomerDropdown({ limit: 30 });
+  const [selectedCustomerFallback, setSelectedCustomerFallback] = React.useState<SearchableOption | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [ledgerAccounts, setLedgerAccounts] = React.useState<LedgerAccount[]>([]);
   const [loadingOptions, setLoadingOptions] = React.useState(true);
@@ -218,8 +225,11 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
   // Load initial options and prefilled data
   React.useEffect(() => {
     setLoadingOptions(true);
+    const custParams = new URLSearchParams({ mode: "dropdown", limit: "30" });
+    if (prefillCustomerId) custParams.set("include_id", prefillCustomerId);
+
     const promises: Promise<any>[] = [
-      fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch(`/api/customers?${custParams.toString()}`).then((r) => (r.ok ? r.json() : { data: [] })),
       fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
       fetch("/api/ledger-accounts?mode=dropdown&types=cash,bank,debtor").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/settings").then((r) => (r.ok ? r.json() : null)),
@@ -235,7 +245,7 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
       .then(([cRes, pRes, laRes, sRes, extraData]) => {
         const custData: Customer[] = cRes.data || [];
         const prodData: Product[] = pRes.data || [];
-        setCustomers(custData);
+        seedCustomers(custData);
         setProducts(prodData);
 
         if (Array.isArray(laRes)) {
@@ -289,6 +299,12 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
             record_stock_out: false,
           });
           setTaxPresetKey(deriveTaxPresetKey(extraData.tax_type, extraData.tax_percent));
+          if (extraData.customer_id && extraData.customer_name) {
+            setSelectedCustomerFallback({
+              value: String(extraData.customer_id),
+              label: `${extraData.customer_name}${extraData.customer_phone ? ` (${extraData.customer_phone})` : ""}`,
+            });
+          }
         } else if (extraData) {
           const qData = extraData;
           const qItems =
@@ -342,6 +358,12 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
             record_stock_out: true,
           });
           setTaxPresetKey(deriveTaxPresetKey(qData.tax_type, qData.tax_percent));
+          if (qData.customer_id && qData.customer_name) {
+            setSelectedCustomerFallback({
+              value: String(qData.customer_id),
+              label: `${qData.customer_name}${qData.customer_phone ? ` (${qData.customer_phone})` : ""}`,
+            });
+          }
         } else if (prefillProductId) {
           const foundProd = prodData.find((p) => p.id === Number(prefillProductId));
           if (foundProd) {
@@ -358,6 +380,10 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
             setValue("customer_name", targetCust.name);
             setValue("customer_phone", targetCust.phone || "");
             setValue("customer_address", targetCust.address || "");
+            setSelectedCustomerFallback({
+              value: String(targetCust.id),
+              label: `${targetCust.name}${targetCust.phone ? ` (${targetCust.phone})` : ""}`,
+            });
           }
         }
       })
@@ -365,11 +391,12 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
         console.error("Failed to load bill options:", err);
       })
       .finally(() => setLoadingOptions(false));
-  }, [billId, prefillQuotationId, prefillCustomerId, prefillProductId, prefillQuantity, reset, setValue]);
+  }, [billId, prefillQuotationId, prefillCustomerId, prefillProductId, prefillQuantity, reset, setValue, seedCustomers]);
 
   function handleSelectCustomer(val: string | null) {
     if (!val) {
       setValue("customer_id", null);
+      setSelectedCustomerFallback(null);
       return;
     }
     const custId = Number(val);
@@ -379,6 +406,10 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
       setValue("customer_name", found.name);
       setValue("customer_phone", found.phone || "");
       setValue("customer_address", found.address || "");
+      setSelectedCustomerFallback({
+        value: String(found.id),
+        label: `${found.name}${found.phone ? ` (${found.phone})` : ""}`,
+      });
     }
   }
 
@@ -494,6 +525,9 @@ export function BillForm({ billId }: { billId?: string | number } = {}) {
                   label: `${c.name}${c.phone ? ` (${c.phone})` : ""}`,
                 }))}
                 value={watchedCustomerId ? String(watchedCustomerId) : ""}
+                selectedOptionFallback={selectedCustomerFallback}
+                loading={searchingCustomers}
+                onSearchChange={(q) => handleCustomerSearchChange(q, watchedCustomerId)}
                 onValueChange={handleSelectCustomer}
                 placeholder="Search and select customer..."
                 searchPlaceholder="Search customer by name or phone..."

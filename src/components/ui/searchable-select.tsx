@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,9 @@ interface SearchableSelectProps {
   options: SearchableOption[];
   value?: string | null;
   onValueChange: (value: string | null) => void;
+  onSearchChange?: (query: string) => void;
+  loading?: boolean;
+  selectedOptionFallback?: SearchableOption | null;
   placeholder?: string;
   searchPlaceholder?: string;
   emptyLabel?: string;
@@ -29,6 +32,9 @@ export function SearchableSelect({
   options,
   value,
   onValueChange,
+  onSearchChange,
+  loading = false,
+  selectedOptionFallback,
   placeholder = "Select...",
   searchPlaceholder = "Search...",
   emptyLabel = "No results found.",
@@ -57,15 +63,24 @@ export function SearchableSelect({
     setOpen(nextOpen);
   }
 
-  const filtered = query
-    ? options.filter(
-        (o) =>
-          o.label.toLowerCase().includes(query.toLowerCase()) ||
-          (o.sublabel && o.sublabel.toLowerCase().includes(query.toLowerCase()))
-      )
-    : options;
+  const filtered = onSearchChange
+    ? options
+    : query
+      ? options.filter(
+          (o) =>
+            o.label.toLowerCase().includes(query.toLowerCase()) ||
+            (o.sublabel && o.sublabel.toLowerCase().includes(query.toLowerCase()))
+        )
+      : options;
 
-  const selected = options.find((o) => o.value === value);
+  const selected =
+    options.find((o) => o.value === value) ??
+    (value && selectedOptionFallback?.value === value ? selectedOptionFallback : undefined);
+
+  function handleQueryChange(next: string) {
+    setQuery(next);
+    onSearchChange?.(next);
+  }
 
   function handleSelect(opt: SearchableOption) {
     if (opt.value === value) {
@@ -73,7 +88,7 @@ export function SearchableSelect({
     } else {
       onValueChange(opt.value);
     }
-    setQuery("");
+    handleQueryChange("");
     setOpen(false);
   }
 
@@ -81,7 +96,7 @@ export function SearchableSelect({
     e.preventDefault();
     e.stopPropagation();
     onValueChange(null);
-    setQuery("");
+    handleQueryChange("");
     setOpen(false);
   }
 
@@ -91,7 +106,9 @@ export function SearchableSelect({
       setTimeout(() => inputRef.current?.focus(), 50);
     } else {
       setQuery("");
+      onSearchChange?.("");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   return (
@@ -155,16 +172,23 @@ export function SearchableSelect({
         sideOffset={4}
       >
         <div className="p-2 border-b bg-muted/30">
-          <Input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="h-8 text-xs bg-background"
-          />
+          <div className="relative">
+            <Input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => handleQueryChange(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="h-8 text-xs bg-background pr-7"
+            />
+            {loading && (
+              <Loader2 className="size-3.5 animate-spin text-muted-foreground absolute right-2 top-1/2 -translate-y-1/2" />
+            )}
+          </div>
         </div>
         <div className="max-h-56 overflow-y-auto py-1 bg-popover">
-          {filtered.length === 0 ? (
+          {loading && filtered.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">Searching...</p>
+          ) : filtered.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">{emptyLabel}</p>
           ) : (
             filtered.map((opt) => (
