@@ -26,7 +26,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
+import { useCustomerDropdown } from "@/hooks/use-customer-dropdown";
 import type { Customer, Product, Appointment, Quotation } from "@/lib/types";
 
 const itemSchema = z.object({
@@ -76,7 +77,13 @@ export function QuotationDialog({
   quotationToEdit?: Quotation | null;
   onSaved?: () => void;
 }) {
-  const [customers, setCustomers] = React.useState<Customer[]>([]);
+  const {
+    customers,
+    seedCustomers,
+    searching: searchingCustomers,
+    handleSearchChange: handleCustomerSearchChange,
+  } = useCustomerDropdown({ limit: 30 });
+  const [selectedCustomerFallback, setSelectedCustomerFallback] = React.useState<SearchableOption | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [loadingOptions, setLoadingOptions] = React.useState(false);
 
@@ -182,14 +189,18 @@ export function QuotationDialog({
   React.useEffect(() => {
     if (open) {
       setLoadingOptions(true);
+      const includeCustId = quotationToEdit?.customer_id ?? initialCustomer?.id ?? appointment?.customer_id ?? null;
+      const custParams = new URLSearchParams({ mode: "dropdown", limit: "30" });
+      if (includeCustId) custParams.set("include_id", String(includeCustId));
+
       Promise.all([
-        fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+        fetch(`/api/customers?${custParams.toString()}`).then((r) => (r.ok ? r.json() : { data: [] })),
         fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
       ])
         .then(([custRes, prodRes]) => {
           const custData: Customer[] = custRes.data || [];
           const prodData: Product[] = prodRes.data || [];
-          setCustomers(custData);
+          seedCustomers(custData);
           setProducts(prodData);
 
           if (quotationToEdit) {
@@ -233,6 +244,13 @@ export function QuotationDialog({
               dispute_note: quotationToEdit.dispute_note ?? "",
             });
             setTaxPresetKey(deriveTaxPresetKey((quotationToEdit as any).tax_type, (quotationToEdit as any).tax_percent));
+            if (quotationToEdit.customer_id && quotationToEdit.customer_name) {
+              setSelectedCustomerFallback({
+                value: String(quotationToEdit.customer_id),
+                label: quotationToEdit.customer_name,
+                sublabel: quotationToEdit.customer_phone || undefined,
+              });
+            }
           } else {
             const targetCust = initialCustomer || (appointment ? custData.find((c) => c.id === appointment.customer_id) : null);
             const initialProdName = appointment?.title || appointment?.customer_product || "";
@@ -268,19 +286,35 @@ export function QuotationDialog({
               dispute_note: "",
             });
             setTaxPresetKey("igst_18");
+            if (targetCust) {
+              setSelectedCustomerFallback({
+                value: String(targetCust.id),
+                label: targetCust.name,
+                sublabel: targetCust.phone || undefined,
+              });
+            } else if (appointment?.customer_id && appointment.customer_name) {
+              setSelectedCustomerFallback({
+                value: String(appointment.customer_id),
+                label: appointment.customer_name,
+                sublabel: appointment.customer_phone || undefined,
+              });
+            } else {
+              setSelectedCustomerFallback(null);
+            }
           }
         })
         .catch(() => {
-          setCustomers([]);
+          seedCustomers([]);
           setProducts([]);
         })
         .finally(() => setLoadingOptions(false));
     }
-  }, [open, appointment, initialCustomer, quotationToEdit, reset]);
+  }, [open, appointment, initialCustomer, quotationToEdit, reset, seedCustomers]);
 
   function handleSelectCustomer(val: string | null) {
     if (!val) {
       setValue("customer_id", null);
+      setSelectedCustomerFallback(null);
       return;
     }
     const custId = Number(val);
@@ -290,6 +324,11 @@ export function QuotationDialog({
       setValue("customer_name", found.name);
       setValue("customer_phone", found.phone || "");
       setValue("customer_address", found.address || "");
+      setSelectedCustomerFallback({
+        value: String(found.id),
+        label: found.name,
+        sublabel: found.phone || undefined,
+      });
     }
   }
 
@@ -383,6 +422,9 @@ export function QuotationDialog({
                 <SearchableSelect
                   options={customerOptions}
                   value={watchedCustomerId ? String(watchedCustomerId) : null}
+                  selectedOptionFallback={selectedCustomerFallback}
+                  loading={searchingCustomers}
+                  onSearchChange={(q) => handleCustomerSearchChange(q, watchedCustomerId)}
                   onValueChange={handleSelectCustomer}
                   placeholder={loadingOptions ? "Loading customers..." : "Search & choose customer..."}
                   searchPlaceholder="Type name or phone..."

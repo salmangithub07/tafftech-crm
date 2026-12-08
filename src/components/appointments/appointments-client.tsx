@@ -51,7 +51,7 @@ import { QuotationDialog } from "@/components/quotations/quotation-dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { CustomerProfileDialog } from "@/components/customers/customer-profile-dialog";
 import { TodayRemindersDialog } from "@/components/appointments/today-reminders-dialog";
-import type { Appointment, AppointmentStatus, Customer } from "@/lib/types";
+import type { Appointment, AppointmentStatus } from "@/lib/types";
 
 const statusVariant: Record<AppointmentStatus, "warning" | "success" | "secondary"> = {
   pending: "warning",
@@ -66,10 +66,8 @@ const PAGE_SIZE_KEY = "nova-crm:pageSize:appointments";
 
 export function AppointmentsClient({
   initialAppointments,
-  customers,
 }: {
   initialAppointments: Appointment[];
-  customers: Customer[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -550,7 +548,7 @@ export function AppointmentsClient({
         </>
       )}
 
-      <AppointmentFormDialog open={formOpen} onOpenChange={setFormOpen} appointment={editing} customers={customers} defaultCustomerId={defaultCustomerId} onSaved={() => refresh()} />
+      <AppointmentFormDialog open={formOpen} onOpenChange={setFormOpen} appointment={editing} defaultCustomerId={defaultCustomerId} onSaved={() => refresh()} />
       <QuotationDialog open={!!quoting} onOpenChange={(open) => !open && setQuoting(null)} appointment={quoting} onSaved={() => refresh()} />
 
       {deleting && (

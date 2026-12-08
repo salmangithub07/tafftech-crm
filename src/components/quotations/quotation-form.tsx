@@ -33,7 +33,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
+import { useCustomerDropdown } from "@/hooks/use-customer-dropdown";
 import type { Customer, Product, Quotation } from "@/lib/types";
 
 const itemSchema = z.object({
@@ -75,7 +76,13 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
   const prefillCustomerId = searchParams?.get("customer_id");
   const prefillAppointmentId = searchParams?.get("appointment_id");
 
-  const [customers, setCustomers] = React.useState<Customer[]>([]);
+  const {
+    customers,
+    seedCustomers,
+    searching: searchingCustomers,
+    handleSearchChange: handleCustomerSearchChange,
+  } = useCustomerDropdown({ limit: 30 });
+  const [selectedCustomerFallback, setSelectedCustomerFallback] = React.useState<SearchableOption | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [loadingOptions, setLoadingOptions] = React.useState(true);
   const [editingQuotation, setEditingQuotation] = React.useState<Quotation | null>(null);
@@ -197,8 +204,11 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
   // Load initial data (customers, products, and quotation if editing)
   React.useEffect(() => {
     setLoadingOptions(true);
+    const custParams = new URLSearchParams({ mode: "dropdown", limit: "30" });
+    if (prefillCustomerId) custParams.set("include_id", prefillCustomerId);
+
     const promises: Promise<any>[] = [
-      fetch("/api/customers?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch(`/api/customers?${custParams.toString()}`).then((r) => (r.ok ? r.json() : { data: [] })),
       fetch("/api/products?mode=dropdown").then((r) => (r.ok ? r.json() : { data: [] })),
     ];
 
@@ -210,7 +220,7 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
       .then(([custRes, prodRes, qData]) => {
         const custData: Customer[] = custRes.data || [];
         const prodData: Product[] = prodRes.data || [];
-        setCustomers(custData);
+        seedCustomers(custData);
         setProducts(prodData);
 
         if (qData) {
@@ -259,6 +269,12 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
             document_title: qData.document_title ?? "PROFORMA INVOICE",
           });
           setTaxPresetKey(deriveTaxPresetKey(qData.tax_type, qData.tax_percent));
+          if (qData.customer_id && qData.customer_name) {
+            setSelectedCustomerFallback({
+              value: String(qData.customer_id),
+              label: `${qData.customer_name}${qData.customer_phone ? ` (${qData.customer_phone})` : ""}`,
+            });
+          }
         } else if (prefillCustomerId) {
           const targetCust = custData.find((c) => c.id === Number(prefillCustomerId));
           if (targetCust) {
@@ -266,6 +282,10 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
             setValue("customer_name", targetCust.name);
             setValue("customer_phone", targetCust.phone || "");
             setValue("customer_address", targetCust.address || "");
+            setSelectedCustomerFallback({
+              value: String(targetCust.id),
+              label: `${targetCust.name}${targetCust.phone ? ` (${targetCust.phone})` : ""}`,
+            });
           }
         }
       })
@@ -273,11 +293,12 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
         console.error("Failed to load options:", err);
       })
       .finally(() => setLoadingOptions(false));
-  }, [quotationId, prefillCustomerId, reset, setValue]);
+  }, [quotationId, prefillCustomerId, reset, setValue, seedCustomers]);
 
   function handleSelectCustomer(val: string | null) {
     if (!val) {
       setValue("customer_id", null);
+      setSelectedCustomerFallback(null);
       return;
     }
     const custId = Number(val);
@@ -287,6 +308,10 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
       setValue("customer_name", found.name);
       setValue("customer_phone", found.phone || "");
       setValue("customer_address", found.address || "");
+      setSelectedCustomerFallback({
+        value: String(found.id),
+        label: `${found.name}${found.phone ? ` (${found.phone})` : ""}`,
+      });
     }
   }
 
@@ -417,6 +442,9 @@ export function QuotationForm({ quotationId }: { quotationId?: string | number }
                   label: `${c.name}${c.phone ? ` (${c.phone})` : ""}`,
                 }))}
                 value={watchedCustomerId ? String(watchedCustomerId) : ""}
+                selectedOptionFallback={selectedCustomerFallback}
+                loading={searchingCustomers}
+                onSearchChange={(q) => handleCustomerSearchChange(q, watchedCustomerId)}
                 onValueChange={handleSelectCustomer}
                 placeholder="Search and select customer..."
                 searchPlaceholder="Search customer by name or phone..."

@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
+import { useCustomerDropdown } from "@/hooks/use-customer-dropdown";
 import type { Appointment, Customer, Product } from "@/lib/types";
 
 const formSchema = z.object({
@@ -51,24 +52,36 @@ function emptyValues(defaultCustomerId?: string): FormValues {
 }
 
 const CUSTOM_TITLE = "__custom__";
+const EMPTY_CUSTOMERS: Customer[] = [];
 
 export function AppointmentFormDialog({
   open,
   onOpenChange,
   appointment,
-  customers,
+  customers: initialCustomersProp = EMPTY_CUSTOMERS,
   defaultCustomerId,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   appointment?: Appointment | null;
-  customers: Customer[];
+  customers?: Customer[];
   defaultCustomerId?: string;
   onSaved: () => void;
 }) {
   const isEdit = !!appointment;
 
+  const {
+    customers,
+    seedCustomers,
+    searching: searchingCustomers,
+    searchQuery: customerSearchQuery,
+    fetchCustomers,
+    handleSearchChange: handleCustomerSearchChange,
+  } = useCustomerDropdown({ limit: 30 });
+  const [loadingCustomers, setLoadingCustomers] = React.useState(false);
+  const [hasAnyCustomer, setHasAnyCustomer] = React.useState(true);
+  const [selectedCustomerFallback, setSelectedCustomerFallback] = React.useState<SearchableOption | null>(null);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = React.useState(false);
 
@@ -89,9 +102,42 @@ export function AppointmentFormDialog({
     defaultValues: emptyValues(defaultCustomerId),
   });
 
-  // Fetch products when dialog opens
+  // Fetch products & initial lightweight customer slice when dialog opens
   React.useEffect(() => {
     if (open) {
+      const targetCustId = appointment?.customer_id ?? (defaultCustomerId ? Number(defaultCustomerId) : null);
+      if (appointment?.customer_id && appointment.customer_name) {
+        setSelectedCustomerFallback({
+          value: String(appointment.customer_id),
+          label: appointment.customer_name,
+          sublabel: [appointment.customer_phone, appointment.customer_product].filter(Boolean).join(" · "),
+        });
+      } else {
+        setSelectedCustomerFallback(null);
+      }
+
+      if (initialCustomersProp.length > 0) {
+        seedCustomers(initialCustomersProp);
+        setHasAnyCustomer(true);
+      } else {
+        setLoadingCustomers(true);
+        fetchCustomers("", targetCustId)
+          .then((list) => {
+            setHasAnyCustomer(list.length > 0);
+            if (targetCustId) {
+              const matched = list.find((c) => c.id === targetCustId);
+              if (matched) {
+                setSelectedCustomerFallback({
+                  value: String(matched.id),
+                  label: matched.name,
+                  sublabel: [matched.phone, matched.product].filter(Boolean).join(" · "),
+                });
+              }
+            }
+          })
+          .finally(() => setLoadingCustomers(false));
+      }
+
       setLoadingProducts(true);
       fetch("/api/products?mode=dropdown&include_stock=1")
         .then((r) => (r.ok ? r.json() : { data: [] }))
@@ -101,7 +147,7 @@ export function AppointmentFormDialog({
         .catch(() => setProducts([]))
         .finally(() => setLoadingProducts(false));
     }
-  }, [open]);
+  }, [open, appointment, defaultCustomerId, initialCustomersProp, seedCustomers, fetchCustomers]);
 
   // Resolve selected title state when products are ready or form resets
   React.useEffect(() => {
@@ -220,7 +266,7 @@ export function AppointmentFormDialog({
           <DialogDescription>Select a customer and fill in the appointment details.</DialogDescription>
         </DialogHeader>
 
-        {customers.length === 0 ? (
+        {!loadingCustomers && !hasAnyCustomer && !customerSearchQuery ? (
           <p className="rounded-md bg-muted px-3 py-4 text-sm text-muted-foreground">
             Add a customer from the Customers page first, then create the appointment.
           </p>
@@ -233,10 +279,20 @@ export function AppointmentFormDialog({
                 <SearchableSelect
                   options={customerOptions}
                   value={watch("customer_id") || null}
+                  selectedOptionFallback={selectedCustomerFallback}
+                  loading={loadingCustomers || searchingCustomers}
+                  onSearchChange={(q) => handleCustomerSearchChange(q, watch("customer_id"))}
                   onValueChange={(v) => {
                     setValue("customer_id", v ?? "");
                     if (v) {
                       const selectedCust = customers.find((c) => String(c.id) === v);
+                      if (selectedCust) {
+                        setSelectedCustomerFallback({
+                          value: String(selectedCust.id),
+                          label: selectedCust.name,
+                          sublabel: [selectedCust.phone, selectedCust.product].filter(Boolean).join(" · "),
+                        });
+                      }
                       if (selectedCust?.product && (!watch("title") || !isEdit)) {
                         // Auto-fill title from customer product
                         const matchedProd = products.find(

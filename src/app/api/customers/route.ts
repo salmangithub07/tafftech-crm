@@ -29,15 +29,40 @@ export async function GET(req: NextRequest) {
 
   const mode = req.nextUrl.searchParams.get("mode");
   if (mode === "dropdown") {
-    const dropdownLimit = Math.max(1, Math.min(1000, Number(req.nextUrl.searchParams.get("limit")) || 500));
-    const customers = await query(
-      `SELECT id, name, phone, address
+    const dropdownSearch = req.nextUrl.searchParams.get("search")?.trim() || "";
+    const dropdownLimit = Math.max(1, Math.min(200, Number(req.nextUrl.searchParams.get("limit")) || 30));
+    const includeIdRaw = Number(req.nextUrl.searchParams.get("include_id"));
+    const includeId = Number.isInteger(includeIdRaw) && includeIdRaw > 0 ? includeIdRaw : null;
+
+    let dropdownWhere = "WHERE tenant_id = ? AND COALESCE(is_trashed, 0) = 0";
+    const dropdownParams: unknown[] = [tenantId];
+
+    if (dropdownSearch) {
+      dropdownWhere += " AND (name ILIKE ? OR phone ILIKE ? OR product ILIKE ?)";
+      const like = `%${dropdownSearch}%`;
+      dropdownParams.push(like, like, like);
+    }
+
+    const orderClause = dropdownSearch ? "ORDER BY name ASC" : "ORDER BY id DESC";
+    const customers = await query<{ id: number; name: string; phone: string | null; address: string | null; product: string | null }>(
+      `SELECT id, name, phone, address, product
        FROM customers
-       WHERE tenant_id = ? AND COALESCE(is_trashed, 0) = 0
-       ORDER BY name ASC
+       ${dropdownWhere}
+       ${orderClause}
        LIMIT ?`,
-      [tenantId, dropdownLimit]
+      [...dropdownParams, dropdownLimit]
     );
+
+    if (includeId && !customers.some((c) => c.id === includeId)) {
+      const included = await queryOne<{ id: number; name: string; phone: string | null; address: string | null; product: string | null }>(
+        `SELECT id, name, phone, address, product
+         FROM customers
+         WHERE id = ? AND tenant_id = ? AND COALESCE(is_trashed, 0) = 0`,
+        [includeId, tenantId]
+      );
+      if (included) customers.unshift(included);
+    }
+
     return NextResponse.json({ data: customers });
   }
 
