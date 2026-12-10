@@ -47,6 +47,7 @@ export function SearchableSelect({
   const [dialogContainer, setDialogContainer] = React.useState<HTMLElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const wasOpenRef = React.useRef(false);
 
   React.useEffect(() => {
     if (triggerRef.current) {
@@ -100,11 +101,13 @@ export function SearchableSelect({
     setOpen(false);
   }
 
-  // Focus input when popover opens
+  // Focus input when popover opens, and reset search only when closing from open
   React.useEffect(() => {
     if (open) {
+      wasOpenRef.current = true;
       setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
       setQuery("");
       onSearchChange?.("");
     }

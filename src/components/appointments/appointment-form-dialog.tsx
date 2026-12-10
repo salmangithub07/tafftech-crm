@@ -123,6 +123,7 @@ export function AppointmentFormDialog({
         setLoadingCustomers(true);
         fetchCustomers("", targetCustId)
           .then((list) => {
+            if (list === null) return;
             setHasAnyCustomer(list.length > 0);
             if (targetCustId) {
               const matched = list.find((c) => c.id === targetCustId);
@@ -266,7 +267,7 @@ export function AppointmentFormDialog({
           <DialogDescription>Select a customer and fill in the appointment details.</DialogDescription>
         </DialogHeader>
 
-        {!loadingCustomers && !hasAnyCustomer && !customerSearchQuery ? (
+        {!loadingCustomers && !hasAnyCustomer && customers.length === 0 && !customerSearchQuery ? (
           <p className="rounded-md bg-muted px-3 py-4 text-sm text-muted-foreground">
             Add a customer from the Customers page first, then create the appointment.
           </p>
