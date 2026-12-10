@@ -21,7 +21,7 @@ export function useCustomerDropdown({ limit = 30 }: { limit?: number } = {}) {
   }, []);
 
   const fetchCustomers = React.useCallback(
-    async (query: string, includeId?: number | string | null) => {
+    async (query: string, includeId?: number | string | null): Promise<Customer[] | null> => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -38,7 +38,7 @@ export function useCustomerDropdown({ limit = 30 }: { limit?: number } = {}) {
         const res = await fetch(`/api/customers?${params.toString()}`, {
           signal: controller.signal,
         });
-        if (!res.ok) return [];
+        if (!res.ok) return null;
         const json = await res.json();
         const data: Customer[] = json.data || [];
         if (!query.trim()) {
@@ -47,10 +47,10 @@ export function useCustomerDropdown({ limit = 30 }: { limit?: number } = {}) {
         setCustomers(data);
         return data;
       } catch (err: unknown) {
-        if ((err as { name?: string })?.name !== "AbortError") {
-          setCustomers([]);
+        if ((err as { name?: string })?.name === "AbortError") {
+          return null;
         }
-        return [];
+        return null;
       } finally {
         if (!controller.signal.aborted) {
           setSearching(false);
